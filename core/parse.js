@@ -1,4 +1,7 @@
+import { ALIASES, cleanQuery, fuseScore, matchTabs } from './match.js';
 import { DEFAULT_DOMAIN_MAP, TAB_CATEGORIES, normalizeDomain } from './snapshot.js';
+
+export { fuseScore };
 
 const CATEGORY_SYNONYMS = Object.freeze({
   social: 'social',
@@ -161,153 +164,21 @@ const KNOWN_DOMAIN_STEMS = (() => {
 })();
 
 /**
- * Computes Levenshtein edit distance between two lowercase strings.
- * @param {string} a
- * @param {string} b
- * @returns {number}
- */
-function levenshtein(a, b) {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-
-  const prev = new Array(b.length + 1);
-  const curr = new Array(b.length + 1);
-  for (let j = 0; j <= b.length; j += 1) prev[j] = j;
-
-  for (let i = 1; i <= a.length; i += 1) {
-    curr[0] = i;
-    for (let j = 1; j <= b.length; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(
-        prev[j] + 1,
-        curr[j - 1] + 1,
-        prev[j - 1] + cost
-      );
-    }
-    for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
-  }
-  return prev[b.length];
-}
-
-/**
- * Computes ordered subsequence match tightness in [0, 1] (0 = contiguous, 1 = no match).
- * @param {string} pattern
- * @param {string} text
- * @returns {number}
- */
-function orderedSubsequenceScore(pattern, text) {
-  let pIdx = 0;
-  let firstMatch = -1;
-  let lastMatch = -1;
-
-  for (let tIdx = 0; tIdx < text.length && pIdx < pattern.length; tIdx += 1) {
-    if (text[tIdx] === pattern[pIdx]) {
-      if (firstMatch === -1) firstMatch = tIdx;
-      lastMatch = tIdx;
-      pIdx += 1;
-    }
-  }
-
-  if (pIdx < pattern.length) return 1;
-
-  const span = lastMatch - firstMatch + 1;
-  const spreadPenalty = Math.min(0.45, ((span - pattern.length) / Math.max(1, text.length)) * 0.6);
-  const positionPenalty = Math.min(0.15, (firstMatch / Math.max(1, text.length)) * 0.15);
-  return Math.min(0.85, 0.34 + spreadPenalty + positionPenalty);
-}
-
-/**
- * Hand-written Fuse-style fuzzy scorer.
- * Returns a normalized distance in [0, 1] where 0 is an exact match and 1 is no match.
- * @param {string} query
- * @param {string} target
- * @returns {number}
- */
-export function fuseScore(query, target) {
-  const q = String(query ?? '').toLowerCase().trim();
-  const t = String(target ?? '').toLowerCase().trim();
-  if (!q || !t) return 1;
-  if (q === t) return 0;
-
-  const targetWords = t.split(/[^a-z0-9]+/).filter(Boolean);
-  const queryTokens = q.split(/[^a-z0-9]+/).filter(Boolean);
-  if (queryTokens.length === 0) return 1;
-
-  // Fast exact full-phrase substring bonus
-  const fullIdx = t.indexOf(q);
-  if (fullIdx !== -1) {
-    const atBoundary = fullIdx === 0 || /[^a-z0-9]/.test(t[fullIdx - 1]);
-    return atBoundary ? 0.04 : 0.12;
-  }
-
-  let totalScore = 0;
-
-  for (const token of queryTokens) {
-    let bestTokenScore = 1;
-
-    for (const word of targetWords) {
-      if (word === token) {
-        bestTokenScore = 0;
-        break;
-      }
-      if (word.startsWith(token)) {
-        bestTokenScore = Math.min(bestTokenScore, 0.08);
-        continue;
-      }
-      if (word.includes(token)) {
-        bestTokenScore = Math.min(bestTokenScore, 0.16);
-        continue;
-      }
-
-      const maxLen = Math.max(token.length, word.length);
-      const maxAllowedDist = Math.max(1, Math.floor(token.length * 0.35));
-      if (Math.abs(token.length - word.length) <= maxAllowedDist + 1) {
-        const dist = levenshtein(token, word);
-        if (dist <= maxAllowedDist) {
-          const editScore = 0.18 + 0.55 * (dist / maxLen);
-          bestTokenScore = Math.min(bestTokenScore, editScore);
-        }
-      }
-    }
-
-    if (bestTokenScore > 0.45 && token.length >= 3) {
-      const compactTarget = t.replace(/[^a-z0-9]/g, '');
-      const subseq = orderedSubsequenceScore(token, compactTarget);
-      bestTokenScore = Math.min(bestTokenScore, subseq);
-    }
-
-    totalScore += bestTokenScore;
-  }
-
-  return Number((totalScore / queryTokens.length).toFixed(4));
-}
-
-/**
- * Matches tabs by Fuse-style fuzzy scoring against title and domain.
+ * Matches tabs using unified title/url/domain/alias/fuzzy scoring from core/match.js.
  * @param {string} queryText
- * @param {Array<{ id?: number, title?: string, domain?: string }>} tabs
- * @param {number} [threshold=0.45]
+ * @param {Array<{ id?: number, title?: string, url?: string, domain?: string, category?: string }>} tabs
  * @returns {Array<{ id: number | undefined, title: string, domain: string, score: number }>}
  */
-export function fuzzyMatchTabs(queryText, tabs = [], threshold = 0.45) {
-  const matches = [];
-  for (const tab of tabs) {
-    const titleScore = fuseScore(queryText, tab.title || '');
-    const domainScore = fuseScore(queryText, (tab.domain || '').replace(/\.[a-z.]+$/, ''));
-    const bestScore = Math.min(titleScore, domainScore + 0.03);
-    if (bestScore <= threshold) {
-      matches.push({
-        id: tab.id,
-        title: tab.title || '',
-        domain: tab.domain || '',
-        score: Number(bestScore.toFixed(4))
-      });
-    }
-  }
-  matches.sort((a, b) => a.score - b.score);
-  return matches;
+export function fuzzyMatchTabs(queryText, tabs = []) {
+  return matchTabs(queryText, tabs).map(({ id, title, domain, score }) => ({
+    id,
+    title,
+    domain,
+    score
+  }));
 }
+
+const EXTRA_QUERY_STOP_WORDS = new Set(['the', 'a', 'an', 'my', 'those', 'these', 'close', 'keep', 'yaar', 'bhai', 'hatao']);
 
 /**
  * Parses leading counts and scope modifiers from a raw target phrase.
@@ -318,6 +189,7 @@ function extractModifiers(rawTarget) {
   const tokens = rawTarget
     .toLowerCase()
     .replace(/[,;!?"]+/g, ' ')
+    .replace(/\bband\s+karo\b/gi, ' ')
     .split(/\s+/)
     .map((tok) => tok.replace(/^\.+|\.+$/g, ''))
     .filter(Boolean);
@@ -329,7 +201,7 @@ function extractModifiers(rawTarget) {
 
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i];
-    if (tok === 'the' || tok === 'a' || tok === 'an') continue;
+    if (EXTRA_QUERY_STOP_WORDS.has(tok)) continue;
 
     if (tok === 'all') {
       all = true;
@@ -364,11 +236,12 @@ function extractModifiers(rawTarget) {
     }
   }
 
+  const cleanedRaw = remaining.join(' ').trim();
   return {
     count,
     all,
     scope,
-    cleaned: remaining.join(' ').trim()
+    cleaned: cleanQuery(cleanedRaw) || cleanedRaw
   };
 }
 
@@ -394,6 +267,9 @@ export function buildQuery(rawTarget, tabs = []) {
   } else if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(queryText) || queryText === 'localhost') {
     type = 'domain';
     domain = normalizeDomain(queryText);
+  } else if (ALIASES[queryText] && queryText !== 'lofi') {
+    type = 'domain';
+    domain = ALIASES[queryText][0];
   } else if (KNOWN_DOMAIN_STEMS.has(queryText)) {
     type = 'domain';
     domain = KNOWN_DOMAIN_STEMS.get(queryText);
@@ -407,13 +283,6 @@ export function buildQuery(rawTarget, tabs = []) {
       matches = tabs
         .filter((t) => t.category === category)
         .map((t) => ({ id: t.id, title: t.title || '', domain: t.domain || '', score: 0 }));
-    } else if (type === 'domain') {
-      matches = tabs
-        .filter((t) => {
-          const td = normalizeDomain(t.domain || '');
-          return td === domain || td.endsWith(`.${domain}`);
-        })
-        .map((t) => ({ id: t.id, title: t.title || '', domain: t.domain || '', score: 0 }));
     } else if (type === 'scope') {
       matches = filterByScope(scope || (all ? 'all' : ''), tabs).map((t) => ({
         id: t.id,
@@ -423,6 +292,9 @@ export function buildQuery(rawTarget, tabs = []) {
       }));
     } else if (queryText) {
       matches = fuzzyMatchTabs(queryText, tabs);
+      if (matches.length > 1) {
+        matches = matches.filter((m) => m.score <= matches[0].score + 0.12);
+      }
     }
 
     if (count !== null && count > 0) {

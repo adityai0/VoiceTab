@@ -291,7 +291,8 @@ export async function resetDomainCategoryMap(chromeApi = globalThis.chrome) {
 }
 
 /**
- * Queries tabs in the current window and returns normalized tab snapshots with category metadata.
+ * Queries tabs in the last-focused normal browser window (avoiding popup/listen.html windows)
+ * and returns normalized tab snapshots with category metadata.
  * @param {typeof chrome} [chromeApi=globalThis.chrome]
  * @returns {Promise<Array<{
  *   id: number | undefined,
@@ -308,14 +309,40 @@ export async function resetDomainCategoryMap(chromeApi = globalThis.chrome) {
  * }>>}
  */
 export async function getTabSnapshot(chromeApi = globalThis.chrome) {
+  let targetWindowId;
+  if (chromeApi?.windows?.getLastFocused) {
+    try {
+      const win = await chromeApi.windows.getLastFocused({ windowTypes: ['normal'] });
+      if (typeof win?.id === 'number') {
+        targetWindowId = win.id;
+      }
+    } catch {
+      // Fallback below if no normal window is focused.
+    }
+  }
+
+  const queryOptions =
+    typeof targetWindowId === 'number' ? { windowId: targetWindowId } : { currentWindow: true };
+
   const [tabs, customOverrides] = await Promise.all([
-    chromeApi.tabs.query({ currentWindow: true }),
+    chromeApi.tabs.query(queryOptions),
     getCustomDomainMap(chromeApi)
   ]);
 
   return tabs.map((tab) => {
     const url = tab.url || tab.pendingUrl || '';
-    const domain = extractDomain(url);
+    let domain = '';
+    if (url) {
+      try {
+        domain = new URL(url).hostname.replace(/^www\./, '').toLowerCase();
+        if (!domain && url.startsWith('file:')) {
+          domain = 'local-file';
+        }
+      } catch {
+        domain = '';
+      }
+    }
+
     return {
       id: tab.id,
       title: tab.title || '',

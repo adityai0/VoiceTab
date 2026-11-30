@@ -3,8 +3,7 @@ import {
   formatDestructiveFeedback,
   formatShortFeedback
 } from './feedback.js';
-import { fuzzyMatchTabs } from './parse.js';
-import { normalizeDomain } from './snapshot.js';
+import { cleanQuery, matchTabs } from './match.js';
 
 const MAX_SAFE_CLOSE_COUNT = 10;
 const AMBIGUITY_SCORE_GAP = 0.12;
@@ -93,14 +92,15 @@ function filterByScope(scope, tabs) {
 }
 
 /**
- * Resolves a parsed query object against a live tab snapshot.
+ * Resolves a parsed query object against a live tab snapshot using core/match.js.
  * @param {any} query
  * @param {Array<any>} snapshot
- * @returns {{ tabs: Array<any>, matches: Array<{ id: number, title: string, domain: string, score: number }>, explicitName: boolean }}
+ * @returns {{ cleaned: string, tabs: Array<any>, matches: Array<{ id: number, title: string, domain: string, score: number }>, explicitName: boolean }}
  */
 function resolveQuery(query, snapshot) {
-  if (!query) return { tabs: [], matches: [], explicitName: false };
+  if (!query) return { cleaned: '', tabs: [], matches: [], explicitName: false };
 
+  const cleaned = cleanQuery(query.raw || query.category || query.domain || '');
   let matchedTabs = [];
   let matches = [];
   let explicitName = false;
@@ -108,24 +108,25 @@ function resolveQuery(query, snapshot) {
   if (query.type === 'category' && query.category) {
     matchedTabs = snapshot.filter((t) => t.category === query.category);
     matches = matchedTabs.map((t) => ({ id: t.id, title: t.title || '', domain: t.domain || '', score: 0 }));
-  } else if (query.type === 'domain' && query.domain) {
-    explicitName = true;
-    const targetDomain = normalizeDomain(query.domain);
-    matchedTabs = snapshot.filter((t) => {
-      const td = normalizeDomain(t.domain || '');
-      return td === targetDomain || td.endsWith(`.${targetDomain}`);
-    });
-    matches = matchedTabs.map((t) => ({ id: t.id, title: t.title || '', domain: t.domain || '', score: 0 }));
   } else if (query.type === 'scope') {
     const scope = query.scope || (query.all ? 'all' : '');
     explicitName = scope === 'this' || scope === 'current' || scope === 'audible';
     matchedTabs = filterByScope(scope, snapshot);
     matches = matchedTabs.map((t) => ({ id: t.id, title: t.title || '', domain: t.domain || '', score: 0 }));
-  } else if (query.raw) {
-    explicitName = true;
-    matches = fuzzyMatchTabs(query.raw, snapshot);
-    const byId = new Map(snapshot.map((t) => [t.id, t]));
-    matchedTabs = matches.map((m) => byId.get(m.id)).filter(Boolean);
+  } else {
+    const lookup = cleaned || cleanQuery(query.domain || '') || String(query.raw || '');
+    if (lookup) {
+      explicitName = true;
+      const ranked = matchTabs(lookup, snapshot);
+      const topScore = ranked[0]?.score ?? 1;
+      const filtered =
+        ranked.length > 1
+          ? ranked.filter((m) => m.score <= topScore + AMBIGUITY_SCORE_GAP)
+          : ranked;
+
+      matches = filtered.map(({ id, title, domain, score }) => ({ id, title, domain, score }));
+      matchedTabs = filtered.map((m) => m.tab);
+    }
   }
 
   if (typeof query.count === 'number' && query.count > 0) {
@@ -133,7 +134,7 @@ function resolveQuery(query, snapshot) {
     matches = matches.slice(0, query.count);
   }
 
-  return { tabs: matchedTabs, matches, explicitName };
+  return { cleaned: cleaned || String(query.raw || ''), tabs: matchedTabs, matches, explicitName };
 }
 
 /**
@@ -163,6 +164,19 @@ function isAmbiguous(action, query, matches) {
   }
 
   return false;
+}
+
+function formatNoMatchFeedback(queryText, tabs) {
+  const domains = [];
+  for (const t of tabs || []) {
+    const d = t?.domain || '';
+    if (d && !domains.includes(d)) {
+      domains.push(d);
+      if (domains.length >= 5) break;
+    }
+  }
+  const domainList = domains.length > 0 ? domains.join(', ') : 'none';
+  return formatShortFeedback(`No tab matched '${queryText || 'query'}'. Open tabs: ${domainList}`);
 }
 
 function emptyPlan(voiceFeedback, extras = {}) {
@@ -231,8 +245,13 @@ export function buildPlan(snapshot = [], intent = {}) {
   // 1. Focus check (single target; multiple close matches => ambiguity)
   if (intent.focus) {
     const resolved = resolveQuery(intent.focus, tabs);
+    console.log('[VoiceTab plan]', {
+      cleanedQuery: resolved.cleaned,
+      snapshot: tabs.map((t) => ({ id: t.id, domain: t.domain, title: t.title })),
+      matchedTabIds: resolved.tabs.map((t) => t.id)
+    });
     if (resolved.tabs.length === 0) {
-      return emptyPlan(`No tab matched ${intent.focus.raw || 'query'}.`);
+      return emptyPlan(formatNoMatchFeedback(resolved.cleaned || intent.focus.raw, tabs));
     }
     if (isAmbiguous('focus', intent.focus, resolved.matches)) {
       return emptyPlan(
@@ -252,9 +271,16 @@ export function buildPlan(snapshot = [], intent = {}) {
 
   // 2. Resolve keep IDs first ("keep always beats close")
   const keepSet = new Set();
+  const debugQueries = [];
   for (const query of intent.keep || []) {
     const resolved = resolveQuery(query, tabs);
+    debugQueries.push(resolved.cleaned);
     if (isAmbiguous('keep', query, resolved.matches)) {
+      console.log('[VoiceTab plan]', {
+        cleanedQuery: resolved.cleaned,
+        snapshot: tabs.map((t) => ({ id: t.id, domain: t.domain, title: t.title })),
+        matchedTabIds: resolved.tabs.map((t) => t.id)
+      });
       return emptyPlan(
         formatAmbiguityFeedback({ count: resolved.tabs.length, query: query.raw }),
         {
@@ -271,17 +297,24 @@ export function buildPlan(snapshot = [], intent = {}) {
     }
   }
 
-  // 3. Resolve close IDs with protection + keep override
+  // 3. Resolve close IDs with protection + keep override + explicit safety override
   const closeSet = new Set();
+  const explicitPinnedOrAudibleIds = new Set();
   let protectedSkipped = 0;
   for (const query of intent.close || []) {
     const resolved = resolveQuery(query, tabs);
+    debugQueries.push(resolved.cleaned);
 
     // Filter out keep tabs before checking fuzzy ambiguity (e.g. "keep lofi and close youtube")
     const candidatesAfterKeep = resolved.tabs.filter((t) => !keepSet.has(t.id));
     const matchesAfterKeep = resolved.matches.filter((m) => !keepSet.has(m.id));
 
     if (isAmbiguous('close', query, matchesAfterKeep)) {
+      console.log('[VoiceTab plan]', {
+        cleanedQuery: resolved.cleaned,
+        snapshot: tabs.map((t) => ({ id: t.id, domain: t.domain, title: t.title })),
+        matchedTabIds: candidatesAfterKeep.map((t) => t.id)
+      });
       return emptyPlan(
         formatAmbiguityFeedback({ count: candidatesAfterKeep.length, query: query.raw }),
         {
@@ -298,6 +331,9 @@ export function buildPlan(snapshot = [], intent = {}) {
       if (typeof tab.id !== 'number') continue;
       if (canCloseTab(tab, query, resolved.explicitName)) {
         closeSet.add(tab.id);
+        if (resolved.explicitName && (tab.pinned || tab.audible)) {
+          explicitPinnedOrAudibleIds.add(tab.id);
+        }
       } else {
         protectedSkipped += 1;
       }
@@ -320,7 +356,13 @@ export function buildPlan(snapshot = [], intent = {}) {
 
     for (const query of groupSpec.queries || []) {
       const resolved = resolveQuery(query, tabs);
+      debugQueries.push(resolved.cleaned);
       if (isAmbiguous('group', query, resolved.matches)) {
+        console.log('[VoiceTab plan]', {
+          cleanedQuery: resolved.cleaned,
+          snapshot: tabs.map((t) => ({ id: t.id, domain: t.domain, title: t.title })),
+          matchedTabIds: resolved.tabs.map((t) => t.id)
+        });
         return emptyPlan(
           formatAmbiguityFeedback({ count: resolved.tabs.length, query: query.raw }),
           {
@@ -346,14 +388,22 @@ export function buildPlan(snapshot = [], intent = {}) {
 
   const keepIds = Array.from(keepSet);
   const closeIds = Array.from(closeSet);
+  const allMatchedIds = Array.from(new Set([...keepIds, ...closeIds, ...groupIds]));
 
-  // 5. Confirmation checks (> 10 tabs or any risky tab)
+  console.log('[VoiceTab plan]', {
+    cleanedQuery: debugQueries.filter(Boolean).join(', '),
+    snapshot: tabs.map((t) => ({ id: t.id, domain: t.domain, title: t.title })),
+    matchedTabIds: allMatchedIds
+  });
+
+  // 5. Confirmation checks (> 10 tabs, any risky tab, or explicitly named pinned/audible tab)
   const riskyTabs = closeIds.filter((id) => isRiskyTab(tabById.get(id)));
+  const hasExplicitPinnedOrAudible = closeIds.some((id) => explicitPinnedOrAudibleIds.has(id));
   const needsConfirmation =
-    closeIds.length > MAX_SAFE_CLOSE_COUNT || riskyTabs.length > 0;
+    closeIds.length > MAX_SAFE_CLOSE_COUNT || riskyTabs.length > 0 || hasExplicitPinnedOrAudible;
 
   // 6. Concise < 20-word voice feedback
-  let feedback = 'No matching tabs found.';
+  let feedback = formatNoMatchFeedback(debugQueries.find(Boolean) || '', tabs);
 
   if (closeIds.length > 0 && needsConfirmation) {
     feedback = formatDestructiveFeedback({ count: closeIds.length });

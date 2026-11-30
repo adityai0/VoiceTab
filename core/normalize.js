@@ -24,7 +24,10 @@ const FILLER_WORDS = [
   'matlab',
   'wala',
   'wali',
-  'wale'
+  'wale',
+  'my',
+  'those',
+  'these'
 ];
 
 const FILLER_REGEX = new RegExp(`\\b(?:${FILLER_WORDS.join('|')})\\b`, 'gi');
@@ -92,7 +95,7 @@ const SCOPE_WORDS = new Set([
 
 const PRONOUN_TARGETS = new Set(['it', 'this', 'that', 'them']);
 
-const CORRECTION_SPLIT_REGEX = /\b(?:actually|no\s+wait|nahi)\b/gi;
+const CORRECTION_SPLIT_REGEX = /\b(actually|no\s+wait|nahi)\b/gi;
 
 /**
  * Strips articles and redundant "tab"/"tabs" when paired with a specific target.
@@ -188,22 +191,35 @@ export function normalizeWithMeta(input) {
     return { normalized: '', raw, corrected: false, clauses: [] };
   }
 
-  const rawClauses = lower
-    .split(CORRECTION_SPLIT_REGEX)
-    .map((c) => c.trim())
-    .filter(Boolean);
+  const parts = lower.split(CORRECTION_SPLIT_REGEX);
+  const segments = [];
+  let pendingTrigger = null;
 
-  const parsedClauses = rawClauses
-    .map(normalizeSingleClause)
-    .filter((c) => c.text.length > 0);
+  for (let i = 0; i < parts.length; i += 1) {
+    const piece = parts[i].trim();
+    if (!piece) continue;
 
-  if (parsedClauses.length === 0) {
-    return { normalized: '', raw, corrected: rawClauses.length > 1, clauses: [] };
+    if (/^(?:actually|no\s+wait|nahi)$/i.test(piece)) {
+      pendingTrigger = pendingTrigger
+        ? `${pendingTrigger} ${piece.toLowerCase()}`
+        : piece.toLowerCase();
+      continue;
+    }
+
+    const normalizedClause = normalizeSingleClause(piece);
+    if (normalizedClause.text.length > 0) {
+      segments.push({ ...normalizedClause, trigger: pendingTrigger });
+    }
+    pendingTrigger = null;
   }
 
-  let current = parsedClauses[0];
-  for (let i = 1; i < parsedClauses.length; i += 1) {
-    const next = parsedClauses[i];
+  if (segments.length === 0) {
+    return { normalized: '', raw, corrected: parts.length > 1, clauses: [] };
+  }
+
+  let current = segments[0];
+  for (let i = 1; i < segments.length; i += 1) {
+    const next = segments[i];
 
     if (next.verb && next.target) {
       if (PRONOUN_TARGETS.has(next.target) && current.target) {
@@ -211,6 +227,19 @@ export function normalizeWithMeta(input) {
           verb: next.verb,
           target: current.target,
           text: `${next.verb} ${current.target}`
+        };
+      } else if (
+        next.trigger === 'actually' &&
+        current.verb === 'close' &&
+        next.verb === 'keep' &&
+        current.target &&
+        next.target !== current.target
+      ) {
+        // Exception clause: "close youtube, actually keep lofi" -> keep lofi and close youtube
+        current = {
+          verb: 'keep',
+          target: next.target,
+          text: `keep ${next.target} and close ${current.target}`
         };
       } else {
         current = next;
@@ -237,8 +266,8 @@ export function normalizeWithMeta(input) {
   return {
     normalized: current.text,
     raw,
-    corrected: parsedClauses.length > 1,
-    clauses: parsedClauses.map((c) => c.text)
+    corrected: segments.length > 1,
+    clauses: segments.map((c) => c.text)
   };
 }
 

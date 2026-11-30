@@ -23,7 +23,7 @@ const TEST_PHRASES = [
   ['netflix nikalo yaar', 'close netflix'],
 
   // 15-22: Self-corrections ("actually", "no wait", "nahi")
-  ['close youtube, actually keep the lofi tab', 'keep lofi'],
+  ['close youtube, actually keep the lofi tab', 'keep lofi and close youtube'],
   ['close github no wait close gitlab', 'close gitlab'],
   ['close youtube nahi keep youtube', 'keep youtube'],
   ['band karo reddit, actually rakho reddit', 'keep reddit'],
@@ -57,7 +57,7 @@ test('normalize handles all 30 spoken English and Hinglish phrases', () => {
 
 test('normalizeWithMeta marks self-corrected utterances', () => {
   const corrected = normalizeWithMeta('close youtube, actually keep the lofi tab');
-  assert.equal(corrected.normalized, 'keep lofi');
+  assert.equal(corrected.normalized, 'keep lofi and close youtube');
   assert.equal(corrected.corrected, true);
   assert.deepEqual(corrected.clauses, ['close youtube', 'keep lofi']);
 

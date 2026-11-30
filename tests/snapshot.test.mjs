@@ -123,6 +123,57 @@ test('getTabSnapshot queries currentWindow and returns expected shape', async ()
   });
 });
 
+test('getTabSnapshot targets lastFocused normal windowId when popup listen window is focused', async () => {
+  const windowQueryArgs = [];
+  const lastFocusedCalls = [];
+  const mockChrome = {
+    windows: {
+      async getLastFocused(opts) {
+        lastFocusedCalls.push(opts);
+        return { id: 42, type: 'normal' };
+      }
+    },
+    tabs: {
+      async query(arg) {
+        windowQueryArgs.push(arg);
+        return [
+          {
+            id: 7,
+            title: 'voicetab/extension: Voice tab manager',
+            url: 'https://github.com/voicetab/extension',
+            active: true,
+            pinned: false,
+            audible: false,
+            groupId: -1
+          },
+          {
+            id: 8,
+            title: 'Extensions',
+            url: 'chrome://extensions',
+            active: false,
+            pinned: false,
+            audible: false,
+            groupId: -1
+          }
+        ];
+      }
+    },
+    storage: {
+      local: {
+        async get() {
+          return {};
+        }
+      }
+    }
+  };
+
+  const snapshot = await getTabSnapshot(mockChrome);
+  assert.deepEqual(lastFocusedCalls, [{ windowTypes: ['normal'] }]);
+  assert.deepEqual(windowQueryArgs, [{ windowId: 42 }]);
+  assert.equal(snapshot[0].domain, 'github.com');
+  assert.equal(snapshot[1].domain, 'extensions');
+});
+
 test('domain map is editable via storage and overrides defaults', async () => {
   const mockChrome = createMockChrome([
     {

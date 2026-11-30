@@ -111,18 +111,20 @@ const THIRTY_PIPELINE_CASES = [
   // 15-21: Self-corrections ("actually", "no wait", "nahi") including "actually keep the music"
   {
     phrase: 'close youtube, actually keep the music',
-    normalized: 'keep music',
+    normalized: 'keep music and close youtube',
     check: (_intent, plan) => {
       assert.deepEqual(plan.keep_tab_ids, [6]);
-      assert.deepEqual(plan.close_tab_ids, []);
+      assert.deepEqual(plan.close_tab_ids, [4, 5]);
+      assert.equal(plan.needs_confirmation, true);
     }
   },
   {
     phrase: 'close youtube, actually keep the lofi tab',
-    normalized: 'keep lofi',
+    normalized: 'keep lofi and close youtube',
     check: (_intent, plan) => {
       assert.deepEqual(plan.keep_tab_ids, [4]);
-      assert.deepEqual(plan.close_tab_ids, []);
+      assert.deepEqual(plan.close_tab_ids, [5]);
+      assert.equal(plan.needs_confirmation, false);
     }
   },
   {
