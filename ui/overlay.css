@@ -1,0 +1,9 @@
+/* Host container positioning only; Shadow DOM isolates all internal overlay styles. */
+#voicetab-overlay-host {
+  all: initial;
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483647;
+  pointer-events: none;
+}

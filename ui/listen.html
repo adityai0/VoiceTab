@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VoiceTab Listen</title>
+  <link rel="stylesheet" href="listen.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span id="micDot" class="dot" aria-hidden="true"></span>
+        <strong>VoiceTab</strong>
+        <span class="badge" id="langBadge">en-IN</span>
+      </div>
+      <div class="top-actions">
+        <button id="toggleMicBtn" type="button" class="btn-mic">Start</button>
+        <button id="muteBtn" type="button" class="btn-ghost" title="Toggle voice replies" aria-pressed="false">Voice On</button>
+        <button id="optionsBtn" type="button" class="btn-ghost" title="Settings">Settings</button>
+      </div>
+    </header>
+
+    <section class="transcript-box" aria-live="polite">
+      <div id="transcriptText" class="transcript interim">Press Start or type a command.</div>
+    </section>
+
+    <form id="commandForm" class="fallback-form" autocomplete="off">
+      <input
+        id="commandInput"
+        type="text"
+        placeholder="Type command (e.g. close youtube, sleep tabs)..."
+        aria-label="Typed command fallback"
+      />
+      <button type="submit" class="btn-send">Run</button>
+    </form>
+
+    <footer class="feedback-bar">
+      <p id="feedbackText" class="feedback" role="status" aria-live="polite">Ready.</p>
+      <button id="undoBtn" type="button" class="btn-undo hidden">Undo (15s)</button>
+    </footer>
+  </main>
+
+  <script type="module" src="listen.js"></script>
+</body>
+</html>
+

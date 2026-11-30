@@ -1,0 +1,160 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #64748b;
+  transition: background 120ms ease;
+}
+
+.dot.listening {
+  background: #ef4444;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.25);
+}
+
+.badge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #93c5fd;
+}
+
+.top-actions {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #f8fafc;
+  background: #1e293b;
+}
+
+.btn-mic {
+  background: #2563eb;
+  border-color: #2563eb;
+  font-weight: 600;
+}
+
+.btn-mic.listening {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.btn-ghost.muted {
+  color: #94a3b8;
+  border-color: #475569;
+  text-decoration: line-through;
+}
+
+.btn-send {
+  background: #059669;
+  border-color: #059669;
+  font-weight: 600;
+}
+
+.transcript-box {
+  min-height: 56px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  display: flex;
+  align-items: center;
+}
+
+.transcript {
+  font-size: 14px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.transcript.interim {
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.fallback-form {
+  display: flex;
+  gap: 6px;
+}
+
+.fallback-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #020617;
+  color: #f8fafc;
+  font-size: 13px;
+}
+
+.feedback-bar {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.feedback {
+  margin: 0;
+  font-size: 12px;
+  color: #93c5fd;
+  flex: 1;
+}
+
+.btn-undo {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #0f172a;
+  font-weight: 700;
+  padding: 4px 10px;
+}
+
+.hidden {
+  display: none;
+}
+

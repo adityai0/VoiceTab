@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VoiceTab Options</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>VoiceTab Settings</h1>
+      <p class="subtitle">Offline-first voice tab manager (en-IN) for 8GB RAM laptops.</p>
+    </header>
+
+    <section class="card">
+      <h2>Speech &amp; Voice</h2>
+      <label class="field">
+        <span>Recognition Language</span>
+        <select id="langSelect">
+          <option value="en-IN">English (India) — en-IN</option>
+          <option value="en-US">English (US) — en-US</option>
+        </select>
+      </label>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="speakReplies" checked />
+        <span>Speak short voice confirmations (&lt; 20 words)</span>
+      </label>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="usePromptApi" />
+        <span>Use Chrome on-device Prompt API (falls back to rule-based; zero network)</span>
+      </label>
+      <p id="promptApiStatus" class="subtitle"></p>
+
+      <div class="actions">
+        <button id="micCheckBtn" type="button">Check Microphone Access</button>
+        <button id="saveBtn" type="button" class="primary">Save Settings</button>
+      </div>
+      <p id="statusText" class="status" role="status" aria-live="polite">Ready.</p>
+    </section>
+
+    <section class="card">
+      <h2>Shortcut</h2>
+      <p>Press <code>Alt+Shift+V</code> on any webpage to toggle VoiceTab.</p>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Local Metrics (On-Device Only)</h2>
+        <button id="resetMetricsBtn" type="button">Reset Metrics</button>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-tile">
+          <span class="metric-label">Cleanup Duration</span>
+          <strong id="metricDuration" class="metric-value">0 ms avg</strong>
+        </div>
+        <div class="metric-tile">
+          <span class="metric-label">Commands / Day</span>
+          <strong id="metricCommandsDay" class="metric-value">0 today</strong>
+        </div>
+        <div class="metric-tile">
+          <span class="metric-label">Undo Rate</span>
+          <strong id="metricUndoRate" class="metric-value">0%</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Recently closed by VoiceTab</h2>
+        <div class="section-actions">
+          <button id="refreshVaultBtn" type="button">Refresh</button>
+          <button id="clearVaultBtn" type="button">Clear History</button>
+        </div>
+      </div>
+      <div id="recentClosedList" class="recent-list">
+        <p class="empty-state">No recently closed sessions.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>
+

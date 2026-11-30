@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "VoiceTab",
+  "version": "0.1.0",
+  "description": "Offline voice-first tab manager for students and developers on 8GB RAM laptops.",
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "storage",
+    "offscreen",
+    "activeTab",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "VoiceTab (Alt+Shift+V)"
+  },
+  "commands": {
+    "toggle-listening": {
+      "suggested_key": {
+        "default": "Alt+Shift+V",
+        "mac": "Alt+Shift+V"
+      },
+      "description": "Toggle VoiceTab voice listening"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["ui/overlay.js"],
+      "css": ["ui/overlay.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "ui/options.html",
+    "open_in_tab": true
+  }
+}
+
